@@ -170,17 +170,97 @@
             color: #bbb;
         }
         
+        /* Refresh button */
+        .refresh-btn {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 1.5em;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+            transition: transform 0.3s ease;
+            z-index: 100;
+        }
+
+        .refresh-btn:hover {
+            transform: scale(1.1);
+        }
+
+        .refresh-btn:active {
+            transform: scale(0.95);
+        }
+
+        /* Loading animation */
+        .loading-spinner {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* New photo notification */
+        .new-photo-notification {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: #4CAF50;
+            color: white;
+            padding: 15px 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+            z-index: 1000;
+            transform: translateX(100%);
+            transition: transform 0.3s ease;
+        }
+
+        .new-photo-notification.show {
+            transform: translateX(0);
+        }
+
         @media (max-width: 768px) {
             .header h1 {
                 font-size: 2em;
             }
-            
+
             .gallery-grid {
                 grid-template-columns: 1fr;
             }
-            
+
             .modal-content {
                 width: 95%;
+            }
+
+            .refresh-btn {
+                bottom: 15px;
+                right: 15px;
+                width: 50px;
+                height: 50px;
+                font-size: 1.2em;
+            }
+
+            .new-photo-notification {
+                top: 10px;
+                right: 10px;
+                left: 10px;
+                transform: translateY(-100%);
+            }
+
+            .new-photo-notification.show {
+                transform: translateY(0);
             }
         }
     </style>
@@ -221,37 +301,167 @@
         <span class="close">&times;</span>
         <img class="modal-content" id="modalImage">
     </div>
+
+    <!-- Refresh button -->
+    <button id="refreshBtn" class="refresh-btn" title="Làm mới gallery">
+        🔄
+    </button>
+
+    <!-- New photo notification -->
+    <div id="newPhotoNotification" class="new-photo-notification">
+        📸 Có ảnh mới! Gallery đã được cập nhật.
+    </div>
     
     <script>
-        // Lấy data từ URL parameter
+        // Lấy data từ nhiều nguồn khác nhau
         function getGalleryData() {
             const urlParams = new URLSearchParams(window.location.search);
+
+            // Thử lấy từ URL parameter trước
             const dataParam = urlParams.get('data');
-            
-            if (!dataParam) {
-                throw new Error('Không tìm thấy dữ liệu gallery');
+            if (dataParam) {
+                try {
+                    const decodedData = atob(dataParam);
+                    return JSON.parse(decodedData);
+                } catch (error) {
+                    console.warn('Không thể decode dữ liệu từ URL parameter:', error);
+                }
             }
-            
+
+            // Thử lấy từ localStorage
+            const storedData = localStorage.getItem('photobooth_gallery');
+            if (storedData) {
+                try {
+                    return JSON.parse(storedData);
+                } catch (error) {
+                    console.warn('Không thể parse dữ liệu từ localStorage:', error);
+                }
+            }
+
+            // Thử lấy session_id từ URL để load từ server
+            const sessionId = urlParams.get('session') || urlParams.get('session_id');
+            if (sessionId) {
+                return loadGalleryFromSession(sessionId);
+            }
+
+            // Nếu không có gì, tạo gallery trống
+            return {
+                session_id: 'unknown',
+                total_photos: 0,
+                photos: [],
+                created_at: new Date().toISOString()
+            };
+        }
+
+        // Load gallery từ session ID (có thể từ API hoặc Cloudinary)
+        async function loadGalleryFromSession(sessionId) {
             try {
-                // Decode base64 data
-                const decodedData = atob(dataParam);
-                return JSON.parse(decodedData);
+                // Thử load từ localStorage trước
+                const cacheKey = `gallery_${sessionId}`;
+                const cachedData = localStorage.getItem(cacheKey);
+                if (cachedData) {
+                    const data = JSON.parse(cachedData);
+                    // Kiểm tra nếu cache còn mới (trong vòng 5 phút)
+                    const cacheTime = new Date(data.cached_at || 0);
+                    const now = new Date();
+                    if (now - cacheTime < 5 * 60 * 1000) {
+                        return data;
+                    }
+                }
+
+                // Nếu không có cache hoặc cache cũ, tạo gallery mặc định
+                const defaultGallery = {
+                    session_id: sessionId,
+                    total_photos: 0,
+                    photos: [],
+                    created_at: new Date().toISOString(),
+                    cached_at: new Date().toISOString()
+                };
+
+                // Lưu vào cache
+                localStorage.setItem(cacheKey, JSON.stringify(defaultGallery));
+                return defaultGallery;
+
             } catch (error) {
-                throw new Error('Dữ liệu gallery không hợp lệ');
+                console.error('Error loading gallery from session:', error);
+                throw new Error('Không thể tải gallery cho session: ' + sessionId);
             }
         }
         
+        // Show notification
+        function showNotification(message, type = 'success') {
+            const notification = document.getElementById('newPhotoNotification');
+            notification.textContent = message;
+            notification.className = `new-photo-notification show ${type}`;
+
+            setTimeout(() => {
+                notification.classList.remove('show');
+            }, 3000);
+        }
+
+        // Thêm ảnh mới vào gallery
+        function addNewPhoto(photoData) {
+            const urlParams = new URLSearchParams(window.location.search);
+            const sessionId = urlParams.get('session') || urlParams.get('session_id') || 'default';
+
+            // Lấy gallery hiện tại
+            const cacheKey = `gallery_${sessionId}`;
+            let galleryData = JSON.parse(localStorage.getItem(cacheKey) || '{"photos": [], "session_id": "' + sessionId + '", "total_photos": 0}');
+
+            // Thêm ảnh mới
+            const newPhoto = {
+                url: photoData.url || photoData.secure_url,
+                filename: photoData.public_id || photoData.filename || `photo_${Date.now()}.jpg`,
+                uploaded_at: new Date().toISOString(),
+                cloudinary_id: photoData.public_id,
+                format: photoData.format || 'jpg'
+            };
+
+            // Kiểm tra xem ảnh đã tồn tại chưa
+            const existingPhoto = galleryData.photos.find(p =>
+                p.cloudinary_id === newPhoto.cloudinary_id || p.url === newPhoto.url
+            );
+
+            if (!existingPhoto) {
+                galleryData.photos.unshift(newPhoto); // Thêm vào đầu danh sách
+                galleryData.total_photos = galleryData.photos.length;
+                galleryData.updated_at = new Date().toISOString();
+
+                // Lưu vào localStorage
+                localStorage.setItem(cacheKey, JSON.stringify(galleryData));
+
+                // Refresh gallery display
+                renderGallery(galleryData);
+
+                // Show notification
+                showNotification('📸 Có ảnh mới! Gallery đã được cập nhật.');
+
+                console.log('Đã thêm ảnh mới:', newPhoto);
+                return true;
+            }
+            return false;
+        }
+
+        // Lắng nghe message từ parent window (cho iframe) hoặc postMessage
+        window.addEventListener('message', function(event) {
+            if (event.data && event.data.type === 'NEW_PHOTO') {
+                addNewPhoto(event.data.photo);
+            } else if (event.data && event.data.type === 'REFRESH_GALLERY') {
+                location.reload();
+            }
+        });
+
         // Tạo tên hiển thị đẹp cho ảnh
         function getDisplayName(filename) {
             const nameMapping = {
                 'captured_photo_1.png': '📷 Ảnh chụp 1',
-                'captured_photo_2.png': '📷 Ảnh chụp 2', 
+                'captured_photo_2.png': '📷 Ảnh chụp 2',
                 'captured_photo_3.png': '📷 Ảnh chụp 3',
                 'captured_photo_4.png': '📷 Ảnh chụp 4',
                 'photo_selected_1.png': '⭐ Ảnh được chọn 1',
                 'photo_selected_2.png': '⭐ Ảnh được chọn 2',
             };
-            
+
             if (nameMapping[filename]) {
                 return nameMapping[filename];
             } else if (filename.startsWith('photobooth_final_')) {
@@ -264,45 +474,82 @@
                 } else {
                     return '🖼️ Ảnh tổng hợp';
                 }
+            } else if (filename.includes('photobooth') || filename.includes('session')) {
+                return '📸 Ảnh Photobooth';
             } else {
-                return filename;
+                // Tạo tên đẹp từ timestamp hoặc filename
+                const timestamp = filename.match(/(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})/);
+                if (timestamp) {
+                    const [, year, month, day, hour, minute, second] = timestamp;
+                    return `📷 ${day}/${month}/${year} ${hour}:${minute}:${second}`;
+                }
+                return `📷 ${filename.replace(/\.[^/.]+$/, "")}`;
             }
         }
         
         // Render gallery
         function renderGallery(galleryData) {
-            // Update session info
-            document.getElementById('session-info').textContent = `Session: ${galleryData.session_id}`;
-            document.getElementById('total-photos').textContent = galleryData.total_photos;
-            
+            // Update session info với thời gian
+            const sessionInfo = document.getElementById('session-info');
+            let infoText = `Session: ${galleryData.session_id}`;
+            if (galleryData.created_at) {
+                const createdDate = new Date(galleryData.created_at);
+                infoText += ` • ${createdDate.toLocaleDateString('vi-VN')} ${createdDate.toLocaleTimeString('vi-VN')}`;
+            }
+            sessionInfo.textContent = infoText;
+
+            document.getElementById('total-photos').textContent = galleryData.total_photos || galleryData.photos.length;
+
             // Render photos
             const galleryGrid = document.getElementById('gallery-grid');
             galleryGrid.innerHTML = '';
-            
-            galleryData.photos.forEach((photo, index) => {
-                const filename = photo.filename || `photo_${index + 1}.png`;
-                const url = photo.url || '';
-                const displayName = getDisplayName(filename);
-                
-                const photoItem = document.createElement('div');
-                photoItem.className = 'photo-item';
-                photoItem.innerHTML = `
-                    <img src="${url}" alt="${displayName}" loading="lazy">
-                    <div class="photo-info">
-                        <div class="photo-title">${displayName}</div>
-                        <a href="${url}" download="${filename}" class="download-btn">
-                            📥 Tải về
-                        </a>
+
+            if (galleryData.photos.length === 0) {
+                galleryGrid.innerHTML = `
+                    <div style="grid-column: 1 / -1; text-align: center; padding: 40px; color: #666;">
+                        <h3>📷 Chưa có ảnh nào</h3>
+                        <p>Ảnh sẽ xuất hiện ở đây sau khi được upload lên Cloudinary</p>
+                        <button onclick="location.reload()" class="download-btn" style="margin-top: 20px;">
+                            🔄 Làm mới
+                        </button>
                     </div>
                 `;
-                
-                galleryGrid.appendChild(photoItem);
-            });
-            
+            } else {
+                galleryData.photos.forEach((photo, index) => {
+                    const filename = photo.filename || photo.cloudinary_id || `photo_${index + 1}.jpg`;
+                    const url = photo.url || photo.secure_url || '';
+                    const displayName = getDisplayName(filename);
+
+                    // Tạo thời gian upload
+                    let timeInfo = '';
+                    if (photo.uploaded_at) {
+                        const uploadTime = new Date(photo.uploaded_at);
+                        timeInfo = `<small style="color: #888; display: block; margin-top: 5px;">
+                            ${uploadTime.toLocaleTimeString('vi-VN')}
+                        </small>`;
+                    }
+
+                    const photoItem = document.createElement('div');
+                    photoItem.className = 'photo-item';
+                    photoItem.innerHTML = `
+                        <img src="${url}" alt="${displayName}" loading="lazy" onerror="this.style.display='none'">
+                        <div class="photo-info">
+                            <div class="photo-title">${displayName}</div>
+                            ${timeInfo}
+                            <a href="${url}" download="${filename}" class="download-btn">
+                                📥 Tải về
+                            </a>
+                        </div>
+                    `;
+
+                    galleryGrid.appendChild(photoItem);
+                });
+            }
+
             // Show gallery content
             document.getElementById('loading').style.display = 'none';
             document.getElementById('gallery-content').style.display = 'block';
-            
+
             // Setup modal functionality
             setupModal();
         }
@@ -334,11 +581,71 @@
             }
         }
         
+        // Auto refresh gallery mỗi 30 giây
+        function startAutoRefresh() {
+            setInterval(async function() {
+                try {
+                    const urlParams = new URLSearchParams(window.location.search);
+                    const sessionId = urlParams.get('session') || urlParams.get('session_id');
+
+                    if (sessionId) {
+                        // Reload gallery data
+                        const galleryData = await loadGalleryFromSession(sessionId);
+                        renderGallery(galleryData);
+                    }
+                } catch (error) {
+                    console.warn('Auto refresh failed:', error);
+                }
+            }, 30000); // 30 seconds
+        }
+
+        // Thêm chức năng nhận ảnh từ URL hash (cho deep linking)
+        function checkForNewPhotoInHash() {
+            const hash = window.location.hash;
+            if (hash.startsWith('#photo=')) {
+                try {
+                    const photoData = JSON.parse(decodeURIComponent(hash.substring(7)));
+                    addNewPhoto(photoData);
+                    // Clear hash sau khi xử lý
+                    window.location.hash = '';
+                } catch (error) {
+                    console.warn('Invalid photo data in hash:', error);
+                }
+            }
+        }
+
         // Load gallery khi page load
-        document.addEventListener('DOMContentLoaded', function() {
+        document.addEventListener('DOMContentLoaded', async function() {
             try {
-                const galleryData = getGalleryData();
+                // Check for photo in hash first
+                checkForNewPhotoInHash();
+
+                const galleryData = await getGalleryData();
                 renderGallery(galleryData);
+
+                // Setup refresh button
+                const refreshBtn = document.getElementById('refreshBtn');
+                refreshBtn.addEventListener('click', async function() {
+                    const originalText = refreshBtn.innerHTML;
+                    refreshBtn.innerHTML = '<div class="loading-spinner"></div>';
+                    refreshBtn.disabled = true;
+
+                    try {
+                        await new Promise(resolve => setTimeout(resolve, 500)); // Small delay for UX
+                        location.reload();
+                    } catch (error) {
+                        refreshBtn.innerHTML = originalText;
+                        refreshBtn.disabled = false;
+                        showNotification('❌ Không thể làm mới. Vui lòng thử lại.', 'error');
+                    }
+                });
+
+                // Start auto refresh nếu có session ID
+                const urlParams = new URLSearchParams(window.location.search);
+                if (urlParams.get('session') || urlParams.get('session_id')) {
+                    startAutoRefresh();
+                }
+
             } catch (error) {
                 console.error('Error loading gallery:', error);
                 document.getElementById('loading').style.display = 'none';
@@ -346,9 +653,22 @@
                 document.getElementById('error').innerHTML = `
                     <h3>❌ Có lỗi xảy ra</h3>
                     <p>${error.message}</p>
+                    <button onclick="location.reload()" class="download-btn" style="margin-top: 20px;">
+                        🔄 Thử lại
+                    </button>
                 `;
             }
         });
+
+        // Listen for hash changes (khi có ảnh mới được thêm qua URL)
+        window.addEventListener('hashchange', checkForNewPhotoInHash);
+
+        // Expose functions globally để có thể gọi từ bên ngoài
+        window.photobooth = {
+            addPhoto: addNewPhoto,
+            refreshGallery: function() { location.reload(); },
+            getGalleryData: getGalleryData
+        };
     </script>
 </body>
 </html>
