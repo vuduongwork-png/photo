@@ -77,15 +77,8 @@
         }
         
         .photo-info {
-            padding: 20px;
+            padding: 10px;
             text-align: center;
-        }
-        
-        .photo-title {
-            font-size: 1.1em;
-            font-weight: 600;
-            color: #333;
-            margin-bottom: 10px;
         }
         
         .download-btn {
@@ -105,23 +98,7 @@
             opacity: 0.8;
         }
         
-        .stats {
-            text-align: center;
-            margin-bottom: 30px;
-            padding: 20px;
-            background: #f8f9fa;
-            border-radius: 15px;
-        }
-        
-        .stats h3 {
-            color: #333;
-            margin-bottom: 10px;
-        }
-        
-        .stats p {
-            color: #666;
-            font-size: 1.1em;
-        }
+
         
         .loading {
             text-align: center;
@@ -268,27 +245,17 @@
 <body>
     <div class="container">
         <div class="header">
-            <h1>🎉 Photobooth Gallery</h1>
-            <p id="session-info">Đang tải...</p>
+            <h1>Photobooth Gallery</h1>
         </div>
         
         <div class="gallery">
-            <div id="loading" class="loading">
-                <h3>📸 Đang tải ảnh của bạn...</h3>
-                <p>Vui lòng đợi trong giây lát</p>
+            <div id="loading" class="loading" style="display: none;">
             </div>
-            
+
             <div id="error" class="error" style="display: none;">
-                <h3>❌ Có lỗi xảy ra</h3>
-                <p>Không thể tải gallery. Vui lòng thử lại sau.</p>
             </div>
-            
-            <div id="gallery-content" style="display: none;">
-                <div class="stats">
-                    <h3>📸 Kỷ niệm của bạn</h3>
-                    <p>Tổng cộng <strong id="total-photos">0</strong> ảnh đã được chụp</p>
-                </div>
-                
+
+            <div id="gallery-content">
                 <div id="gallery-grid" class="gallery-grid">
                     <!-- Photos will be loaded here -->
                 </div>
@@ -303,13 +270,13 @@
     </div>
 
     <!-- Refresh button -->
-    <button id="refreshBtn" class="refresh-btn" title="Làm mới gallery">
+    <button id="refreshBtn" class="refresh-btn">
         🔄
     </button>
 
     <!-- New photo notification -->
     <div id="newPhotoNotification" class="new-photo-notification">
-        📸 Có ảnh mới! Gallery đã được cập nhật.
+        📸
     </div>
     
     <script>
@@ -434,7 +401,7 @@
                 renderGallery(galleryData);
 
                 // Show notification
-                showNotification('📸 Có ảnh mới! Gallery đã được cập nhật.');
+                showNotification('📸');
 
                 console.log('Đã thêm ảnh mới:', newPhoto);
                 return true;
@@ -451,54 +418,10 @@
             }
         });
 
-        // Tạo tên hiển thị đẹp cho ảnh
-        function getDisplayName(filename) {
-            const nameMapping = {
-                'captured_photo_1.png': '📷 Ảnh chụp 1',
-                'captured_photo_2.png': '📷 Ảnh chụp 2',
-                'captured_photo_3.png': '📷 Ảnh chụp 3',
-                'captured_photo_4.png': '📷 Ảnh chụp 4',
-                'photo_selected_1.png': '⭐ Ảnh được chọn 1',
-                'photo_selected_2.png': '⭐ Ảnh được chọn 2',
-            };
 
-            if (nameMapping[filename]) {
-                return nameMapping[filename];
-            } else if (filename.startsWith('photobooth_final_')) {
-                if (filename.includes('goc')) {
-                    return '🖼️ Ảnh tổng hợp (Gốc)';
-                } else if (filename.includes('bw')) {
-                    return '🖼️ Ảnh tổng hợp (Đen trắng)';
-                } else if (filename.includes('warm')) {
-                    return '🖼️ Ảnh tổng hợp (Ấm áp)';
-                } else {
-                    return '🖼️ Ảnh tổng hợp';
-                }
-            } else if (filename.includes('photobooth') || filename.includes('session')) {
-                return '📸 Ảnh Photobooth';
-            } else {
-                // Tạo tên đẹp từ timestamp hoặc filename
-                const timestamp = filename.match(/(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})/);
-                if (timestamp) {
-                    const [, year, month, day, hour, minute, second] = timestamp;
-                    return `📷 ${day}/${month}/${year} ${hour}:${minute}:${second}`;
-                }
-                return `📷 ${filename.replace(/\.[^/.]+$/, "")}`;
-            }
-        }
         
         // Render gallery
         function renderGallery(galleryData) {
-            // Update session info với thời gian
-            const sessionInfo = document.getElementById('session-info');
-            let infoText = `Session: ${galleryData.session_id}`;
-            if (galleryData.created_at) {
-                const createdDate = new Date(galleryData.created_at);
-                infoText += ` • ${createdDate.toLocaleDateString('vi-VN')} ${createdDate.toLocaleTimeString('vi-VN')}`;
-            }
-            sessionInfo.textContent = infoText;
-
-            document.getElementById('total-photos').textContent = galleryData.total_photos || galleryData.photos.length;
 
             // Render photos
             const galleryGrid = document.getElementById('gallery-grid');
@@ -507,10 +430,8 @@
             if (galleryData.photos.length === 0) {
                 galleryGrid.innerHTML = `
                     <div style="grid-column: 1 / -1; text-align: center; padding: 40px; color: #666;">
-                        <h3>📷 Chưa có ảnh nào</h3>
-                        <p>Ảnh sẽ xuất hiện ở đây sau khi được upload lên Cloudinary</p>
-                        <button onclick="location.reload()" class="download-btn" style="margin-top: 20px;">
-                            🔄 Làm mới
+                        <button onclick="location.reload()" class="download-btn">
+                            🔄
                         </button>
                     </div>
                 `;
@@ -518,26 +439,14 @@
                 galleryData.photos.forEach((photo, index) => {
                     const filename = photo.filename || photo.cloudinary_id || `photo_${index + 1}.jpg`;
                     const url = photo.url || photo.secure_url || '';
-                    const displayName = getDisplayName(filename);
-
-                    // Tạo thời gian upload
-                    let timeInfo = '';
-                    if (photo.uploaded_at) {
-                        const uploadTime = new Date(photo.uploaded_at);
-                        timeInfo = `<small style="color: #888; display: block; margin-top: 5px;">
-                            ${uploadTime.toLocaleTimeString('vi-VN')}
-                        </small>`;
-                    }
 
                     const photoItem = document.createElement('div');
                     photoItem.className = 'photo-item';
                     photoItem.innerHTML = `
-                        <img src="${url}" alt="${displayName}" loading="lazy" onerror="this.style.display='none'">
+                        <img src="${url}" alt="Photo ${index + 1}" loading="lazy" onerror="this.style.display='none'">
                         <div class="photo-info">
-                            <div class="photo-title">${displayName}</div>
-                            ${timeInfo}
                             <a href="${url}" download="${filename}" class="download-btn">
-                                📥 Tải về
+                                📥
                             </a>
                         </div>
                     `;
@@ -636,7 +545,7 @@
                     } catch (error) {
                         refreshBtn.innerHTML = originalText;
                         refreshBtn.disabled = false;
-                        showNotification('❌ Không thể làm mới. Vui lòng thử lại.', 'error');
+                        showNotification('❌', 'error');
                     }
                 });
 
@@ -651,10 +560,8 @@
                 document.getElementById('loading').style.display = 'none';
                 document.getElementById('error').style.display = 'block';
                 document.getElementById('error').innerHTML = `
-                    <h3>❌ Có lỗi xảy ra</h3>
-                    <p>${error.message}</p>
-                    <button onclick="location.reload()" class="download-btn" style="margin-top: 20px;">
-                        🔄 Thử lại
+                    <button onclick="location.reload()" class="download-btn">
+                        🔄
                     </button>
                 `;
             }
